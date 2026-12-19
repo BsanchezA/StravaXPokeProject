@@ -5,12 +5,12 @@ const https = require("https");
 const querystring = require("querystring"); 
 
 const {client_id, client_secret, scope} = require("./credentials.json");
-const Pokerunlogic = require("./Pokerunlogic");
+const Pokerunlogic = require("./Pokerunlogic"); // gets the logic from the second class  
 
 const host = "localhost";
 const port = 3000;
 
-const activity_states = [];
+const activity_states = []; // IDK ^^^^^
 const server = http.createServer();
 
 // Listens to the port and ready for requests from clients
@@ -39,11 +39,11 @@ function request_handler(req, res){
 
     if (pathname === "/"){
         const cached_auth = readCache();
-        let cache_valid = false;
-        if (cached_auth && new Date(cached_auth.expiration) > Date.now()){
-            cache_valid = true;
+        let signed_in = false;
+        if (cached_auth && cached_auth.refresh_token){
+            signed_in = true;
         }
-        if (cache_valid){
+        if (signed_in){
             const form = fs.createReadStream("gen.html");
             console.log("Cache was found and skipped auth")
             res.writeHead(200, {"Content-Type": "text/html"});
@@ -74,6 +74,7 @@ function request_handler(req, res){
 
     else if (pathname === "/callback"){
         const code = parsedUrl.query.code;
+        const granted = parsedUrl.query.scope || "";
 
         if (!code) {
             res.writeHead(400, {"Content-Type": "text/plain"});
@@ -86,6 +87,14 @@ function request_handler(req, res){
             if (err) {
                 res.writeHead(500, {"Content-Type": "text/plain"});
                 res.end("Error,can't grab token with code");
+                return;
+            }
+
+            if (!granted.includes("activity:write")){
+                res.writeHead(403, {"Content-Type": "text/html"});
+                res.end(`'<h2> Pokerun needs permission to edit your activities </h2>
+                        <p>Allow "upload/edit activites" on the strava screen.</p>
+                        <a href="login"><button> Try again</button></a>`);
                 return;
             }
             console.log("Done")
@@ -135,7 +144,10 @@ function request_handler(req, res){
 
 
 
-// October 19th 2026: I'm fixing this up for resume display, something is wrong and not getting the correct access token for writing, we have it for reading but not writing
+
+
+
+
 
 
 

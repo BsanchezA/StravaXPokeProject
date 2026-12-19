@@ -4,6 +4,20 @@ const { pipeline } = require("stream");
 
 function Pokerunlogicbucket(matchedActivity, pipelineCallback){
 
+    //Creating a criteria for the seasons in NYC
+    Season_check = getSeason();
+    console.log(Season_check);
+
+    // Fall means more intensive selection on : Ground, Bug, Rock, Physic, Poison
+    const options_type = {
+        hostname: "pokeapi.co",
+        path: `/api/v2/type`,
+        method: "GET",
+        headers: {
+            "User-Agent": "NodeJS-Strava-Mashup-App"
+        }
+    };
+
     const distancemiles = matchedActivity.distance / 1609.34;
     let selectedTypes = [];
 
@@ -89,6 +103,36 @@ function Pokerunlogicbucket(matchedActivity, pipelineCallback){
     });
 
     req.end();
+}
+
+function getSeason(date = new Date()){
+    // Months are index at 0, so jan = 0 and dec = 11
+    const month = date.getMonth();
+    const day = date.getDate();
+    // Sept | Oct. | November
+    Fall = [8, 9, 10];
+    // Dec | Jan | Feb
+    Winter = [11, 0, 1];
+    // March | April | May
+    Spring = [2, 3, 4];
+    //June | July | August
+    Summer = [5, 6, 8];
+    if (Fall.includes(month)){
+        return 'Fall';
+    }
+    else if (Winter.includes(month)){
+        return 'Winter';
+    }
+    else if (Spring.includes(month)){
+        return 'Spring';
+    }
+    else if (Summer.includes(month)){
+        return 'Summer';
+    }
+    else
+        error('Date system must have corrupted');
+    
+
 }
 
 module.exports = {
