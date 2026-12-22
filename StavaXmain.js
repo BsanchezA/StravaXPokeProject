@@ -1,6 +1,7 @@
 const express = require('express');
 const fs = require("fs");
 const path = require('path');
+const { json } = require('stream/consumers');
 const { URLSearchParams } = require('url');
 const pokerun_app = express();
 
@@ -52,11 +53,11 @@ pokemon_app.get("/callback", (req, res) => {
     // the data that arrives at the address after
     const granted = req.query.scope || "";
     if (!code){
-        res.status(400).send("Authorization Failed: No code returned");
+        return res.status(400).send("Authorization Failed: No code returned");
     }
 
     console.log("Token found, proceeding");
-    exchangingToken(code, function(err, tokenData)) =>{
+    exchangeToken(code, (err, tokenData)=> {
         if (err){
             return res.status(500).send("Error, can't grab token with the code");
         }
@@ -68,7 +69,7 @@ pokemon_app.get("/callback", (req, res) => {
         <a href="/login"><button>Try again</button></a> `);
         }
         res.redirect('/'); // '/' is the home page
-    }
+    });
 });
 
 pokerun_app.get("/submit-run", (req, res) => {
@@ -76,11 +77,11 @@ pokerun_app.get("/submit-run", (req, res) => {
     const userDate = parseurl(query.activityDate);
     const userDescrption = parseurl(query.activityDescription);
 
-    processW
+    Workout_pipeline(userDate, userDescription, res);
 
 });
 pokemon.use((req, res) => {
-    res.status(404).send("Not Found");
+    return res.status(404).send("Not Found");
 });
 
 
@@ -94,7 +95,80 @@ function ProcessingStravaWorkout(userDate, userDescription, access_token, res){
             "Authorization": `Bearer ${accessToken}`
         }
     }
-    const req
+    const req = https.request(options, function(stravaRes){
+        let rawData = "";
+        stravaRes.on("data", function(chunk){
+            rawData += chunk;
+        });
+
+        stravaRes.on("end", function() {
+            if (stravaRes.stausCode !== 200){
+                return res.status(stravaRes.statusCode).send("Failed to fetch activities from Strava, Check Permissions ");
+
+            }
+            let activities; // pre intializing
+            try{
+                activities = JSON.parse(rawData);
+            } catch (err){
+                return res.status(502).send("Strava returned invalid data");
+            }
+            
+            const matchedActivity = activities.find(
+                (activity) => activity.start_date_local.slice(0, 10) === userDate
+            );
+
+
+
+            if (!matchedActivity){
+                return res.status(404).type("text").send(`No activity found on strava matching ${userDate}`);
+            }
+
+            Pokerunlogic.Pokerunlogicbucket(matchedActivity, function(err, matchedPokemon){
+                if (err) {
+                    return res.status(500).send("Internal error loading from PokeAPI");
+
+                }
+
+                const finalDescription = `${userDescription} | Caught a wild ${matchedPokemon}`;
+
+                const putData = JSON.stringify({
+                    description: finalDescription
+                });
+
+                const PutOptions = {
+                    hostname: "www.strava.com",
+                    path: `/api/v3/activities/${matchedActivity.id}`,
+                    method: "PUT",
+                    headers: {
+                        "Authorization": `Bearer ${accessToken}`,
+                        "Content-Type": "application/json",
+                        "Content-Length": Buffer.byteLength(putData)
+                    }
+                };
+
+
+                const putReq = https.request(PutOptions, function(putRes) {
+                    let putRawData = "";
+                    putRes.on("data", function(chunk) {putRawData += chunk;});
+                    putRes.on("end", function(){
+                        if (putRes.statusCode !== 200){
+                            return res.status(putRes.statusCode).send("Failed to update description");
+                        }
+                        res.send(`<h1>Done</h1>
+                                <a href="/"> Back to Dashboard</a>
+                            `);
+                    });
+                });
+
+                putReq.on("error", () => res.status(500).send("Error with PUT request"));
+                putReq.write(putData);
+                putReq.end();
+            });
+        });
+
+    });
+    stravaReq.on("error", () => res.status(500).send("Internal server error with Strava data retrieval"));
+    stravaReq.end();
 }
 
 
