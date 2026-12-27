@@ -26,17 +26,81 @@ pokerun_app.use((req, res, next) => {
 // get is use but with a specified pathway
 
 // All pathways
+function signed_in(){
+    const cache = readcache();
+    return Boolean(cache && cache.refresh_token);
+}
 pokerun_app.get("/", (req, res) => {
-    const cached_auth = readcache();
-    let signed_in = false;
-    if (cached_auth && cached_auth.refresh_token){
-        signed_in = true;
-    }
-    if (signed_in){
+    if (signed_in()){
+        return res.redirect("/home");
         res.sendFile(path.join(__dirname, 'gen.html'));
     }
     else{
         res.send("<h1>Welcome</h1><a href='/login'> <button> Connect with Strava </button></a>");
+    }
+});
+
+pokerun_app.get("/home", (req, res) => {
+    if (!signed_in()){
+        return res.redirect("/");
+    }
+    res.sendFile(path.join(__dirname, 'gen.html'));
+})
+
+// Strava's activity list leaves out descriptions, so each one needs its own request.
+// Remember them for 15 minutes to stay under Strava's rate limit.
+const DESCRIPTION_TTL = 15 * 60 * 1000;
+const descriptionCache = new Map(); // activity id -> {description, expires}
+
+async function get_description(id, accessToken){
+    const cached = descriptionCache.get(id);
+    if (cached && cached.expires > Date.now()){
+        return cached.description;
+    }
+    try{
+        const detailRes = await fetch(
+            `https://www.strava.com/api/v3/activities/${id}`,
+            { headers: { Authorization: `Bearer ${accessToken}` } }
+        );
+        if (!detailRes.ok){
+            throw new Error(`Strava returned ${detailRes.status}`);
+        }
+        const description = (await detailRes.json()).description || "";
+        descriptionCache.set(id, {description, expires: Date.now() + DESCRIPTION_TTL});
+        return description;
+    } catch (err){
+        // a missing description shouldn't stop the whole table from loading
+        console.error(`No description for activity ${id}:`, err.message);
+        return "";
+    }
+}
+
+pokerun_app.get("/activities", async (req, res)=> {
+    try{
+        const accessToken = await get_access_token();
+        if (!accessToken){
+            return res.status(401).json({error: "Not Logged in"});
+        }
+        const params = new URLSearchParams({
+            per_page: 15,
+            page: req.query.page || 1,
+        });
+        const stravaRes = await fetch(
+            `https://www.strava.com/api/v3/athlete/activities?${params}`,
+            { headers: { Authorization: `Bearer ${accessToken}` } }
+        );
+        if (!stravaRes.ok){
+            return res.status(stravaRes.status).json({ error: "Strava request failed"});
+
+        }
+        const activities = await stravaRes.json();
+        res.json(await Promise.all(activities.map(async (activity) => ({
+            ...activity,
+            description: await get_description(activity.id, accessToken),
+        }))));
+    } catch (err){
+        console.error(err);
+        res.status(500).json({error: "Could not load activities"});
     }
 });
 
@@ -98,6 +162,8 @@ pokerun_app.get("/submit-run", async (req, res) => {
 pokerun_app.use((req, res) => {
     return res.status(404).send("Not Found");
 });
+
+
 
 async function exchange_for_access_token(authcode){
     const token_request_time = new Date();
@@ -236,6 +302,7 @@ function Workout_pipeline(userDate, userDescription, accessToken, res){
                         if (putRes.statusCode !== 200){
                             return res.status(putRes.statusCode).send("Failed to update description");
                         }
+                        descriptionCache.delete(matchedActivity.id); // it just changed
                         res.send(`<h1>Done</h1>
                                 <a href="/"> Back to Dashboard</a>
                             `);

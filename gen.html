@@ -56,24 +56,141 @@
             button:hover {
                 background-color:darkgoldenrod;
             }
+            button:disabled {
+                background-color: #ccc;
+                cursor: not-allowed;
+            }
 
+            #activities-table {
+                width: 90%;
+                max-width: 1000px;
+                border-collapse: collapse;
+                box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
+            }
+            #activities-table th, #activities-table td {
+                padding: 12px;
+                text-align: left;
+                border-bottom: 1px solid #ccc;
+            }
+            #activities-table th {
+                background-color: orange;
+                color: white;
+            }
+            #activities-table tbody tr:nth-child(even) {
+                background-color: #fff6e6;
+            }
+            /* keep date and time on one line */
+            #activities-table td:nth-child(-n+2) {
+                white-space: nowrap;
+            }
+            /* keep line breaks from Strava descriptions */
+            #activities-table td:nth-child(5) {
+                white-space: pre-line;
+                overflow-wrap: anywhere;
+            }
 
-
+            .page-buttons {
+                display: flex;
+                gap: 12px;
+                width: 300px;
+                margin: 20px 0;
+            }
         </style>
     </head>
     <body>
-        <form id = "Activity-Form" action="/submit-run" method = "GET">
-            <div class = "form-group">
-                <label for ="activity-date"> Date of Run: </label>
-                <input type = "date" id = "activity-date" name ="activityDate" required>
+        <h1>PokéRun</h1>
 
-            </div>
+        <h2>Your activities</h2>
 
-            <div class ="from-group">
-                <label for = "actvity-desc">Run Description: </label>
-                <input type = "text" id = "activity-desc" name="activityDescription" placeholder="e.g., Morning Run Zone 2 Run" required>
-            </div>
+        <table id="activities-table">
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Time</th>
+                    <th>Run Title</th>
+                    <th>Miles</th>
+                    <th>Description</th>
+                </tr>
+            </thead>
+            <tbody id="activities"></tbody>
+        </table>
 
-            <button type="submit">Log Run</button>
-        </form>
+        <div class="page-buttons">
+            <button id="prev">Previous</button>
+            <button id="next">Next</button>
+        </div>
+
+        <script>
+            let page = 1;
+
+            const tableBody = document.getElementById("activities");
+            const prevButton = document.getElementById("prev");
+            const nextButton = document.getElementById("next");
+
+            // One row with a single cell across the whole table
+            function showMessage(message){
+                tableBody.innerHTML = "";
+                const cell = tableBody.insertRow().insertCell();
+                cell.colSpan = 5;
+                cell.textContent = message;
+            }
+
+            async function loadActivities(){
+                prevButton.disabled = true;
+                nextButton.disabled = true;
+                showMessage("Loading...");
+
+                let activities;
+                try {
+                    const response = await fetch(`/activities?page=${page}`);
+                    if (!response.ok){
+                        throw new Error(`Request failed: ${response.status}`);
+                    }
+                    activities = await response.json();
+                } catch (err){
+                    console.error(err);
+                    showMessage("Could not load activities");
+                    prevButton.disabled = page === 1;
+                    return;
+                }
+
+                if (activities.length === 0){
+                    showMessage("No activities found");
+                } else {
+                    tableBody.innerHTML = "";
+                }
+
+                for (const activity of activities) {
+                    // start_date_local is already local time but is labeled as UTC,
+                    // so format it as UTC to stop the browser from shifting it
+                    const start = new Date(activity.start_date_local);
+                    // figuring out the time
+                    const date = new Date(null);
+                    date.setSeconds(activity.moving_time);
+                    const results_time = date.toISOString().slice(11, 19);
+
+
+                    const values = [
+                        start.toLocaleDateString("en-US", { timeZone: "UTC" }),
+                        results_time,
+                        activity.name,
+                        (activity.distance / 1609.34).toFixed(2),
+                        activity.description || "",
+                    ];
+                    const row = tableBody.insertRow();
+                    for (const value of values) {
+                        row.insertCell().textContent = value;
+                    }
+                }
+
+                prevButton.disabled = page === 1;
+                nextButton.disabled = activities.length < 15;
+            }
+
+            prevButton.onclick = () => { page--; loadActivities(); };
+            nextButton.onclick = () => { page++; loadActivities(); };
+            loadActivities();
+        </script>
+
     </body>
+</html>

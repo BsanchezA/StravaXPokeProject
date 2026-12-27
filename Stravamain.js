@@ -10,7 +10,7 @@ const Pokerunlogic = require("./Pokerunlogic"); // gets the logic from the secon
 const host = "localhost";
 const port = 3000;
 
-const activity_states = []; // IDK ^^^^^
+co
 const server = http.createServer();
 
 // Listens to the port and ready for requests from clients
