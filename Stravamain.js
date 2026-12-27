@@ -158,7 +158,7 @@ function create_access_token_cache(parsedData, token_request_time){
 }
 
 
-//This is for the exchange of token for authorization with OAUTH
+//This is for the exchange of token for authorization with OAUTH: access token
 function exchangeToken(authcode, callback){
 
     const postData = querystring.stringify({

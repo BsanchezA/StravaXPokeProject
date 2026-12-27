@@ -1,21 +1,18 @@
 const express = require('express');
 const fs = require("fs");
+const https = require("https");
 const path = require('path');
 const { json } = require('stream/consumers');
 const { URLSearchParams } = require('url');
 const pokerun_app = express();
 
-const server = pokerun_app.listen(3000, console.log("Now listening on port 3000")); // replaces the server = http.createserver()
+const {client_id, client_secret, scope} = require("./credentials.json");
+const Pokerunlogic = require("./Pokerunlogic");
 
-// got rid of function handler(), it deals with
-// listenhandler here
+const host = "localhost";
+const port = 3000;
 
-server.on("request", request_handler);
-
-function readCache(){
-
-}
-
+    
 //now longer need a whole request hanlder function for the paths
 
 pokerun_app.use((req, res, next) => {
@@ -30,8 +27,17 @@ pokerun_app.use((req, res, next) => {
 
 // All pathways
 pokerun_app.get("/", (req, res) => {
-    res.sendFile(path.join(__dirname, 'form.html'));
-    res.status(200);
+    const cached_auth = readcache();
+    let signed_in = false;
+    if (cached_auth && cached_auth.refresh_token){
+        signed_in = true;
+    }
+    if (signed_in){
+        res.sendFile(path.join(__dirname, 'gen.html'));
+    }
+    else{
+        res.send("<h1>Welcome</h1><a href='/login'> <button> Connect with Strava </button></a>");
+    }
 });
 
 pokerun_app.get("/login", (req, res) => {
@@ -39,7 +45,7 @@ pokerun_app.get("/login", (req, res) => {
     // Where to go
     const params = new URLSearchParams({
         client_id: client_id,
-        redirectURI: redirectURI,
+        redirect_uri: redirectURI,
         response_type: 'code',
         approval_prompt: 'auto',
         scope: scope,
@@ -48,7 +54,7 @@ pokerun_app.get("/login", (req, res) => {
     //Instead of doing the +, we set it up first
 
 });
-pokemon_app.get("/callback", (req, res) => {
+pokerun_app.get("/callback", async (req, res) => {
     const code = req.query.code;
     // the data that arrives at the address after
     const granted = req.query.scope || "";
@@ -56,37 +62,113 @@ pokemon_app.get("/callback", (req, res) => {
         return res.status(400).send("Authorization Failed: No code returned");
     }
 
-    console.log("Token found, proceeding");
-    exchangeToken(code, (err, tokenData)=> {
-        if (err){
-            return res.status(500).send("Error, can't grab token with the code");
-        }
-
-        if (!granted.includes("activity:write")){
-            res.status(403).send(`
+    // check permissions first, so a token that can't edit activities is never saved
+    if (!granted.includes("activity:write")){
+        return res.status(403).send(`
                <h2>PokéRun needs permission to edit your activities</h2>
         <p>Allow "upload/edit activities" on the Strava screen.</p>
         <a href="/login"><button>Try again</button></a> `);
-        }
+    }
+
+    console.log("Code found, proceeding");
+    try {
+        await exchange_for_access_token(code); // creates and caches the token
         res.redirect('/'); // '/' is the home page
-    });
+    } catch (err){
+        console.error(err);
+        res.status(500).send("Error, can't grab token with the code");
+    }
 });
 
-pokerun_app.get("/submit-run", (req, res) => {
-    const currentTime = Math.floor(Date.now() / 1000);
-    const userDate = parseurl(query.activityDate);
-    const userDescrption = parseurl(query.activityDescription);
+pokerun_app.get("/submit-run", async (req, res) => {
+    const userDate = req.query.activityDate;
+    const userDescription = req.query.activityDescription;
 
-    Workout_pipeline(userDate, userDescription, res);
-
+    try {
+        const accessToken = await get_access_token();
+        if (!accessToken){
+            return res.redirect("/login"); // never logged in
+        }
+        Workout_pipeline(userDate, userDescription, accessToken, res);
+    } catch (err){
+        console.error(err);
+        res.status(500).send('Could not get a Strava token. <a href="/login">Log in again</a>');
+    }
 });
-pokemon.use((req, res) => {
+pokerun_app.use((req, res) => {
     return res.status(404).send("Not Found");
 });
 
+async function exchange_for_access_token(authcode){
+    const token_request_time = new Date();
 
+    const tokenRes = await fetch("https://www.strava.com/oauth/token", {
+        method: "POST",
+        body: new URLSearchParams({
+            client_id: client_id,
+            client_secret: client_secret,
+            code: authcode,
+            grant_type: "authorization_code",
+        }),
+    });
+    if (!tokenRes.ok) {
+        throw new Error(`Strava token rejected: ${tokenRes.status}`);
+    }
+    const tokenData = await tokenRes.json();
+    create_access_token_cache(tokenData, token_request_time);
+    return tokenData;
 
-function ProcessingStravaWorkout(userDate, userDescription, access_token, res){
+}
+const CACHE_PATH = path.join(__dirname, "strava_cache.json");
+
+function create_access_token_cache(parsedData, token_request_time){
+    const expiration = new Date(token_request_time.getTime() + parsedData.expires_in * 1000);
+    const cache = {...parsedData, expiration};
+
+    fs.writeFileSync(CACHE_PATH, JSON.stringify(cache, null, 2));
+}
+
+// Returns a usable access token, or null if nobody has logged in yet
+async function get_access_token(){
+    if (!fs.existsSync(CACHE_PATH)){
+        return null;
+    }
+    const cache = JSON.parse(fs.readFileSync(CACHE_PATH, "utf8"));
+
+    // still valid for at least another minute
+    if (new Date(cache.expiration).getTime() > Date.now() + 60 * 1000){
+        return cache.access_token;
+    }
+
+    // expired, so trade the refresh token for a new access token
+    // merged my old access token function and refresh
+    const token_request_time = new Date();
+    const refreshRes = await fetch("https://www.strava.com/oauth/token", {
+        method: "POST",
+        body: new URLSearchParams({
+            client_id: client_id,
+            client_secret: client_secret,
+            grant_type: "refresh_token",
+            refresh_token: cache.refresh_token,
+        }),
+    });
+    if (!refreshRes.ok){
+        throw new Error(`Strava refresh rejected: ${refreshRes.status}`);
+    }
+    const tokenData = await refreshRes.json();
+    create_access_token_cache(tokenData, token_request_time);
+    return tokenData.access_token;
+}
+
+function readcache(){
+    try{
+        return JSON.parse(fs.readFileSync("./strava_cache.json", "utf8"));
+    } catch(err){
+        return null
+    }
+}
+
+function Workout_pipeline(userDate, userDescription, accessToken, res){
     const options = {
         hostname: "www.strava.com",
         path: "/api/v3/athlete/activities",
@@ -95,14 +177,14 @@ function ProcessingStravaWorkout(userDate, userDescription, access_token, res){
             "Authorization": `Bearer ${accessToken}`
         }
     }
-    const req = https.request(options, function(stravaRes){
+    const stravaReq = https.request(options, function(stravaRes){
         let rawData = "";
         stravaRes.on("data", function(chunk){
             rawData += chunk;
         });
 
         stravaRes.on("end", function() {
-            if (stravaRes.stausCode !== 200){
+            if (stravaRes.statusCode !== 200){
                 return res.status(stravaRes.statusCode).send("Failed to fetch activities from Strava, Check Permissions ");
 
             }
@@ -172,3 +254,6 @@ function ProcessingStravaWorkout(userDate, userDescription, access_token, res){
 }
 
 
+pokerun_app.listen(port, () =>{
+    console.log(`Now listening on port ${port}`)
+})
