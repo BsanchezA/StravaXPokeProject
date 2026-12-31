@@ -4,11 +4,34 @@ const { pipeline } = require("stream");
 
 function Pokerunlogicbucket(matchedActivity, pipelineCallback){
 
+    const types = require("./data/types.json");
+    const caughtWeights = Object.fromEntries(types.map(type => [type, 1]));
+    // Created the initial weight maps
+    // fighing : 1
+
+    // Regular tracking of pokemon for this boost
+    const winter_based = ["ice", "steel"];
+    const fall_based = ["ghost", "rock", "ground"];
+    const spring_based = ["water", "grass", "fairy", "poison", "fighting"];
+    const summer_based = ["flying", "bug", "fire", "water"];
+
+    // Keys match the names returned by getSeason()
+    const seasonalTypes = {
+        Winter: winter_based,
+        Fall: fall_based,
+        Spring: spring_based,
+        Summer: summer_based
+    };
+
     //Creating a criteria for the seasons in NYC
-    Season_check = getSeason();
-    console.log(Season_check);
+    // start_date_local is local time mislabeled as UTC ("Z"), so drop the Z to keep the right day
+    const activityDate = new Date(matchedActivity.start_date_local.slice(0, 19));
+    const season = getSeason(activityDate);
+    console.log(season);
 
     // Fall means more intensive selection on : Ground, Bug, Rock, Physic, Poison
+
+
     const options_type = {
         hostname: "pokeapi.co",
         path: `/api/v2/type`,
@@ -18,25 +41,24 @@ function Pokerunlogicbucket(matchedActivity, pipelineCallback){
         }
     };
 
-    const distancemiles = matchedActivity.distance / 1609.34;
-    let selectedTypes = [];
+    // const distancemiles = matchedActivity.distance / 1609.34;
+    // let selectedTypes = [];
 
-    if (distancemiles > 0 && distancemiles <= 3){
-        selectedTypes = ["normal", "water", "grass", "rock", "poison", "ground"];
-    }
-    else if (distancemiles > 3 && distancemiles <= 10){
-        selectedTypes = ["electric", "flying", "fighting", "ice"];
-    }
-    else if (distancemiles > 10){
-        selectedTypes = ["steel", "psychic", "fire", "fairy"];
-    }
-    else {
-        pipelineCallback(null, "missingno");
-        return;
-    }
+    // if (distancemiles > 0 && distancemiles <= 3){
+    //     selectedTypes = ["normal", "water", "grass", "rock", "poison", "ground"];
+    // }
+    // else if (distancemiles > 3 && distancemiles <= 10){
+    //     selectedTypes = ["electric", "flying", "fighting", "ice"];
+    // }
+    // else if (distancemiles > 10){
+    //     selectedTypes = ["steel", "psychic", "fire", "fairy"];
+    // }
+    // else {
+    //     pipelineCallback(null, "missingno");
+    //     return;
+    // }
 
-    const randomTypeIndex = Math.floor(Math.random() * selectedTypes.length);
-    const chosenType = selectedTypes[randomTypeIndex];
+    const chosenType = weightedSelection(selectedTypes, caughtWeights, seasonalTypes[season]);
 
     const options = {
         hostname: "pokeapi.co",
@@ -72,6 +94,13 @@ function Pokerunlogicbucket(matchedActivity, pipelineCallback){
             }
 
             const randomPokemonIndex = Math.floor(Math.random() * pokemonselected.length);
+
+            
+
+
+
+
+
             const chosen = pokemonselected[randomPokemonIndex];
             if (!chosen) {
                 console.log("Error: Selecte slot is undefined");
@@ -110,13 +139,13 @@ function getSeason(date = new Date()){
     const month = date.getMonth();
     const day = date.getDate();
     // Sept | Oct. | November
-    Fall = [8, 9, 10];
+    const Fall = [8, 9, 10];
     // Dec | Jan | Feb
-    Winter = [11, 0, 1];
+    const Winter = [11, 0, 1];
     // March | April | May
-    Spring = [2, 3, 4];
+    const Spring = [2, 3, 4];
     //June | July | August
-    Summer = [5, 6, 8];
+    const Summer = [5, 6, 7];
     if (Fall.includes(month)){
         return 'Fall';
     }
@@ -130,10 +159,41 @@ function getSeason(date = new Date()){
         return 'Summer';
     }
     else
-        error('Date system must have corrupted');
+        throw new Error('Date system must have corrupted');
     
 
 }
+
+const SEASON_BONUS = 2;
+
+// Picks one type from items. Types that are in season get SEASON_BONUS extra points,
+// so with a base weight of 1 they are 3x as likely to be picked as the others.
+function weightedSelection(items, caughtWeights, inSeasonTypes){
+    // New map built from caughtWeights, the original is left unchanged
+    const seasonWeights = { ...caughtWeights };
+    for (const type of inSeasonTypes){
+        seasonWeights[type] += SEASON_BONUS;
+    }
+
+    const totalWeight = items.reduce((sum, type) => sum + seasonWeights[type], 0);
+
+    // Roll a number in [0, totalWeight) and walk the items until the roll is used up
+    let roll = Math.random() * totalWeight;
+    for (const type of items){
+        roll -= seasonWeights[type];
+        if (roll < 0){
+            return type;
+        }
+    }
+    return items[items.length - 1];
+}
+
+function statsPokemon(chosen_type){
+    
+}
+
+
+
 
 module.exports = {
     Pokerunlogicbucket: Pokerunlogicbucket

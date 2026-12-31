@@ -1,123 +1,271 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
     <head>
-        <title> Welcome to Strava X Pokemon Webpage!</title>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>PokéRun</title>
+        <link rel="preconnect" href="https://fonts.googleapis.com">
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Manrope:wght@600;700&display=swap" rel="stylesheet">
         <style>
+            :root {
+                --background: #222325;
+                --card: #2b2c2f;
+                --line: #3d3f43;
+                --text: #f4f4f5;
+                --muted: #a9abb0;
+                --orange: #f5a765;
+            }
+
+            * { box-sizing: border-box; }
+
             body {
-                display: flex;
-                flex-direction: column;
-                align-items: center;
-                justify-content: center;
-                min-height: 100vh;
                 margin: 0;
-                font-family: Arial, sans-serif;
-                background-color: white;
+                min-height: 100vh;
+                font-family: Inter, system-ui, sans-serif;
+                line-height: 1.5;
+                color: var(--text);
+                background-color: var(--background);
             }
 
-            #Activity-Form {
-                background: white;
-                padding: 30px;
-                border-radius: 8px;
-                box-shadow: 0 4px 10px black;
-                width: 400px;
-            }
-            .form-group {
-                margin-bottom: 20px;
+            h1, h2, .logo, .stat-value {
+                font-family: Manrope, system-ui, sans-serif;
+                letter-spacing: -0.03em;
+                line-height: 1.15;
             }
 
-            label {
-                display: block;
-                margin-bottom: 8px;
-                font-weight: bold;
-                font-size: 1.1rem;
+            .orange { color: var(--orange); }
+
+            /* faint running track lines in the top left corner */
+            .track {
+                position: absolute;
+                top: 0;
+                left: 0;
+                width: 420px;
+                max-width: 60%;
+                height: 620px;
+                z-index: -1;
+                fill: none;
+                stroke: #303134;
+                stroke-width: 12;
+                mask-image: linear-gradient(black 30%, transparent 90%);
             }
 
-            input[type = "date"], input[type = "text"]{
-                width: 100%;
-                padding: 12px;
-                font-size: 1.1rem;
-                box-sizing: border-box;
-                border: 2px solid #ccc;
-                border-radius: 4px;
+            .page {
+                max-width: 1080px;
+                margin: 0 auto;
+                padding: 28px 24px 64px;
             }
 
-            button {
-                width: 100%;
-                padding: 12px;
-                background-color: orange;
-                color: white;
-                border: none;
-                border-radius: 4px;
-                font-size: 1.1rem;
-                font-weight: bold;
-                cursor: pointer;
-            
-            }
-            button:hover {
-                background-color:darkgoldenrod;
-            }
-            button:disabled {
-                background-color: #ccc;
-                cursor: not-allowed;
+            .logo {
+                font-size: 1.5rem;
+                font-weight: 700;
             }
 
+            h1 {
+                margin: 64px 0 40px;
+                font-size: clamp(2.5rem, 7vw, 4.5rem);
+                font-weight: 700;
+                text-align: center;
+            }
+
+            h2 {
+                margin: 56px 0 16px;
+                font-size: 1.75rem;
+                font-weight: 700;
+            }
+
+            /* Latest workout bar */
+            #latest {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 24px 48px;
+                padding: 28px 32px;
+                background-color: var(--card);
+                border: 1px solid var(--line);
+                border-radius: 16px;
+                transition: transform 0.2s, border-color 0.2s;
+            }
+            #latest:hover {
+                transform: translateY(-3px);
+                border-color: var(--orange);
+            }
+            #latest[hidden] { display: none; }
+
+            .latest-info { min-width: 0; }
+            .latest-info h2 {
+                margin: 4px 0;
+                overflow-wrap: anywhere;
+            }
+            .latest-info p { margin: 0; }
+            .muted { color: var(--muted); }
+            #latest-description {
+                margin-top: 10px;
+                white-space: pre-line;
+                overflow-wrap: anywhere;
+            }
+
+            .stats {
+                display: flex;
+                flex-shrink: 0;
+                gap: 36px;
+                margin: 0;
+            }
+            .stats dt {
+                color: var(--muted);
+                font-size: 0.9rem;
+            }
+            .stat-value {
+                margin: 0;
+                font-size: 2rem;
+                font-weight: 700;
+                font-variant-numeric: tabular-nums;
+                color: var(--orange);
+            }
+
+            /* The rest of the workouts */
+            .table-wrap { overflow-x: auto; }
             #activities-table {
-                width: 90%;
-                max-width: 1000px;
+                width: 100%;
                 border-collapse: collapse;
-                box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
             }
             #activities-table th, #activities-table td {
-                padding: 12px;
+                padding: 16px 12px;
                 text-align: left;
-                border-bottom: 1px solid #ccc;
+                vertical-align: top;
+                border-bottom: 1px solid var(--line);
             }
             #activities-table th {
-                background-color: orange;
-                color: white;
+                font-weight: 500;
+                color: var(--orange);
             }
-            #activities-table tbody tr:nth-child(even) {
-                background-color: #fff6e6;
-            }
+            #activities-table tbody tr { transition: background-color 0.15s; }
+            #activities-table tbody tr:hover { background-color: var(--card); }
             /* keep date and time on one line */
             #activities-table td:nth-child(-n+2) {
                 white-space: nowrap;
+            }
+            #activities-table td:nth-child(2), #activities-table td:nth-child(4) {
+                font-variant-numeric: tabular-nums;
+            }
+            #activities-table td:nth-child(3) {
+                font-weight: 500;
+                min-width: 140px;
             }
             /* keep line breaks from Strava descriptions */
             #activities-table td:nth-child(5) {
                 white-space: pre-line;
                 overflow-wrap: anywhere;
+                min-width: 200px;
+                color: var(--muted);
             }
 
             .page-buttons {
                 display: flex;
+                justify-content: center;
                 gap: 12px;
-                width: 300px;
-                margin: 20px 0;
+                margin-top: 28px;
+            }
+            button {
+                min-width: 130px;
+                padding: 12px 20px;
+                font: 500 1rem Inter, system-ui, sans-serif;
+                color: var(--orange);
+                background-color: transparent;
+                border: 1px solid var(--line);
+                border-radius: 8px;
+                cursor: pointer;
+                transition: background-color 0.15s, border-color 0.15s;
+            }
+            button:hover:enabled {
+                background-color: var(--card);
+                border-color: var(--orange);
+            }
+            button:focus-visible {
+                outline: 2px solid var(--orange);
+                outline-offset: 2px;
+            }
+            button:disabled {
+                color: #74767b;
+                cursor: not-allowed;
+            }
+
+            @media (max-width: 800px) {
+                .track { display: none; }
+                h1 { margin: 40px 0 32px; }
+                #latest {
+                    flex-direction: column;
+                    align-items: stretch;
+                    padding: 24px 20px;
+                }
+                .stats { justify-content: space-between; gap: 16px; }
+                .stat-value { font-size: 1.5rem; }
+            }
+
+            /* Fade in, skipped for people who turn off animations */
+            @media (prefers-reduced-motion: no-preference) {
+                h1, #latest, #activities-table tbody tr {
+                    animation: rise 0.5s ease-out backwards;
+                }
+                #activities-table tbody tr {
+                    animation-delay: calc(var(--row, 0) * 35ms);
+                }
+                @keyframes rise {
+                    from { opacity: 0; transform: translateY(14px); }
+                }
             }
         </style>
     </head>
     <body>
-        <h1>PokéRun</h1>
+        <svg class="track" viewBox="0 0 420 620" preserveAspectRatio="xMinYMin slice" aria-hidden="true">
+            <path d="M10 -10 L70 300 Q110 480 -20 620"/>
+            <path d="M80 -10 L140 300 Q180 500 20 640"/>
+            <path d="M150 -10 L210 300 Q250 520 60 660"/>
+            <path d="M220 -10 L280 300 Q320 540 100 680"/>
+        </svg>
 
-        <h2>Your activities</h2>
+        <div class="page">
+            <header class="logo">Poké<span class="orange">Run</span></header>
 
-        <table id="activities-table">
-            <thead>
-                <tr>
-                    <th>Date</th>
-                    <th>Time</th>
-                    <th>Run Title</th>
-                    <th>Miles</th>
-                    <th>Description</th>
-                </tr>
-            </thead>
-            <tbody id="activities"></tbody>
-        </table>
+            <main>
+                <h1>Track your <span class="orange">run</span> through<br> <span class="orange">Pokémon</span></h1>
 
-        <div class="page-buttons">
-            <button id="prev">Previous</button>
-            <button id="next">Next</button>
+                <section id="latest" aria-label="Latest workout" hidden>
+                    <div class="latest-info">
+                        <p class="muted">Latest workout, <span id="latest-date"></span></p>
+                        <h2 id="latest-name"></h2>
+                        <p id="latest-description" class="muted"></p>
+                    </div>
+                    <dl class="stats">
+                        <div><dt>Miles</dt><dd class="stat-value" id="latest-miles"></dd></div>
+                        <div><dt>Time</dt><dd class="stat-value" id="latest-time"></dd></div>
+                        <div><dt>Pace /mi</dt><dd class="stat-value" id="latest-pace"></dd></div>
+                    </dl>
+                </section>
+
+                <h2>Your <span class="orange">activities</span></h2>
+
+                <div class="table-wrap">
+                    <table id="activities-table">
+                        <thead>
+                            <tr>
+                                <th>Date</th>
+                                <th>Time</th>
+                                <th>Run Title</th>
+                                <th>Miles</th>
+                                <th>Description</th>
+                            </tr>
+                        </thead>
+                        <tbody id="activities"></tbody>
+                    </table>
+                </div>
+
+                <div class="page-buttons">
+                    <button id="prev">Previous</button>
+                    <button id="next">Next</button>
+                </div>
+            </main>
         </div>
 
         <script>
@@ -126,6 +274,45 @@
             const tableBody = document.getElementById("activities");
             const prevButton = document.getElementById("prev");
             const nextButton = document.getElementById("next");
+
+            function setText(id, value){
+                document.getElementById(id).textContent = value;
+            }
+
+            // start_date_local is already local time but is labeled as UTC,
+            // so format it as UTC to stop the browser from shifting it
+            function formatDate(activity, options){
+                return new Date(activity.start_date_local)
+                    .toLocaleDateString("en-US", { ...options, timeZone: "UTC" });
+            }
+
+            function formatTime(seconds){
+                return new Date(seconds * 1000).toISOString().slice(11, 19);
+            }
+
+            function getMiles(activity){
+                return activity.distance / 1609.34;
+            }
+
+            // Minutes and seconds per mile, or a dash for workouts with no distance
+            function formatPace(activity){
+                const miles = getMiles(activity);
+                if (!miles){
+                    return "–";
+                }
+                const pace = Math.round(activity.moving_time / miles);
+                return `${Math.floor(pace / 60)}:${String(pace % 60).padStart(2, "0")}`;
+            }
+
+            function showLatest(activity){
+                setText("latest-date", formatDate(activity, { weekday: "long", month: "long", day: "numeric" }));
+                setText("latest-name", activity.name);
+                setText("latest-description", activity.description || "");
+                setText("latest-miles", getMiles(activity).toFixed(2));
+                setText("latest-time", formatTime(activity.moving_time));
+                setText("latest-pace", formatPace(activity));
+                document.getElementById("latest").hidden = false;
+            }
 
             // One row with a single cell across the whole table
             function showMessage(message){
@@ -154,34 +341,34 @@
                     return;
                 }
 
-                if (activities.length === 0){
-                    showMessage("No activities found");
+                // Strava sends the newest first. The latest workout goes in the bar,
+                // the table gets the rest. The bar stays up on the other pages.
+                let rows = activities;
+                if (page === 1 && activities.length > 0){
+                    showLatest(activities[0]);
+                    rows = activities.slice(1);
+                }
+
+                if (rows.length === 0){
+                    showMessage(activities.length === 0 ? "No activities found" : "No earlier activities");
                 } else {
                     tableBody.innerHTML = "";
                 }
 
-                for (const activity of activities) {
-                    // start_date_local is already local time but is labeled as UTC,
-                    // so format it as UTC to stop the browser from shifting it
-                    const start = new Date(activity.start_date_local);
-                    // figuring out the time
-                    const date = new Date(null);
-                    date.setSeconds(activity.moving_time);
-                    const results_time = date.toISOString().slice(11, 19);
-
-
+                rows.forEach((activity, index) => {
                     const values = [
-                        start.toLocaleDateString("en-US", { timeZone: "UTC" }),
-                        results_time,
+                        formatDate(activity),
+                        formatTime(activity.moving_time),
                         activity.name,
-                        (activity.distance / 1609.34).toFixed(2),
+                        getMiles(activity).toFixed(2),
                         activity.description || "",
                     ];
                     const row = tableBody.insertRow();
+                    row.style.setProperty("--row", index); // staggers the fade in
                     for (const value of values) {
                         row.insertCell().textContent = value;
                     }
-                }
+                });
 
                 prevButton.disabled = page === 1;
                 nextButton.disabled = activities.length < 15;

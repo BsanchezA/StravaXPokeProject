@@ -6,14 +6,16 @@ const { json } = require('stream/consumers');
 const { URLSearchParams } = require('url');
 const pokerun_app = express();
 
-const {client_id, client_secret, scope} = require("./credentials.json");
+const {client_id, client_secret, scope,verify_token, subscription_id} = require("./credentials.json");
 const Pokerunlogic = require("./Pokerunlogic");
 
 const host = "localhost";
 const port = 3000;
 
-    
+pokerun_app.use(express.json());
 //now longer need a whole request hanlder function for the paths
+
+const VERIFY_TOKEN = verify_token;
 
 pokerun_app.use((req, res, next) => {
     console.log(`New Request from ${req.ip} for ${req.url}`);
@@ -74,6 +76,17 @@ async function get_description(id, accessToken){
         return "";
     }
 }
+pokerun_app.get('/webhook', (req, res) => {
+    if (req.query['hub.mode'] === 'subscribe' && req.query['hub.verify_token'] === VERIFY_TOKEN){
+        return res.json({'hub.challenge': req.query['hub.challenge']});
+    }
+    res.sendStatus(403);
+});
+
+pokerun_app.post('/webhook', (req, res) => {
+    res.sendStatus(200);
+    console.log('event:', req.body);
+});
 
 pokerun_app.get("/activities", async (req, res)=> {
     try{
